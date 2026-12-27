@@ -1,0 +1,16 @@
+# 计算结果、绘图和评测报告
+results/
+output/
+*.h5
+*.hdf5
+*.png
+benchmark.json
+validation.json
+
+# 本地环境及 Python、Numba、pytest 缓存
+.venv/
+__pycache__/
+*.pyc
+*.nbc
+*.nbi
+.pytest_cache/

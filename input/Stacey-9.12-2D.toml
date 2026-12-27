@@ -1,0 +1,12 @@
+# Stacey 9.12: 2-D fixed source, S8/P2. Units: cm, cm^-1 and n cm^-3 s^-1.
+title = 'q4'
+method = 'full'  # full / folded
+width = 100.0
+height = 100.0
+cells = 40
+total = 0.25
+scatter = [0.15, 0.01, 0.0025]
+source_box = [0.0, 25.0, 25.0, 50.0]
+strength = 1e14
+tolerance = 1e-10
+max_iterations = 200
