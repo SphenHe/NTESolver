@@ -1,8 +1,10 @@
-"""直接求解非对称小算例的全角线性系统，检验离散实现而非网格精度。"""
+"""独立直接解、纯吸收特征线解析解和散射算子特征函数检验。"""
 import json
+from itertools import product
 from pathlib import Path
+
 import numpy as np
-from sn import load, quadrature, solve
+from sn import kernel, load, quadrature, solve
 
 
 def direct_check():
@@ -33,8 +35,67 @@ def direct_check():
                 relative_error=float(np.max(abs(actual-ref))/ref.max()))
 
 
+def absorption_exact(n, width, height, total, strength):
+    """全域均匀源、纯吸收、真空入射：固定 S8 下的连续空间单元平均通量。"""
+    dx, dy = width/n, height/n
+    x = np.arange(n+1)[None, :]*dx
+    y = np.arange(n+1)[:, None]*dy
+    field = np.zeros((n, n))
+    # 按附录的等间距方向余弦平方独立构造第一卦限，不调用求解器求积函数。
+    for i, j, k in product(range(4), repeat=3):
+        if i+j+k != 3:
+            continue
+        weight = {1: 5/54, 2: 49/540, 3: 49/405}[max(i, j, k)]
+        a, b = np.sqrt((1+6*np.array([i, j]))/21)
+        # 对 [0,x]×[0,y] 先积空间：沿特征线回溯 t 后仍在域内的面积为
+        # (x-at)(y-bt)，直至 t=T。Im 是 t^m exp(-Σt·t) 在 0 到 T 上的积分。
+        T = np.minimum(x/a, y/b)
+        e = np.exp(-total*T)
+        I0 = -np.expm1(-total*T)/total
+        I1 = (I0-T*e)/total
+        I2 = (2*I1-T*T*e)/total
+        cumulative = x*y*I0 - (a*y+b*x)*I1 + a*b*I2
+        cell = np.diff(np.diff(cumulative, axis=0), axis=1)/(dx*dy)
+        # ±ξ 对相同的平面方向贡献相等；镜像补齐另外三个入射角点。
+        field += weight*(cell + cell[::-1] + cell[:, ::-1] + cell[::-1, ::-1])/4
+    return strength*field
+
+
+def absorption_check(case, meshes=(40, 80, 160, 320)):
+    params = {key: case[key] for key in ('width', 'height', 'total', 'strength')}
+    pure = dict(case, source_box=[0., case['width'], 0., case['height']], scatter=[0.]*3)
+    rows = []
+    for n in meshes:
+        ref = absorption_exact(n, **params)
+        flux = solve(pure, n, True)[0]
+        error = np.abs(flux-ref)
+        rows.append(dict(cells=n, corner_reference=float(ref[0, 0]), corner_computed=float(flux[0, 0]),
+                         relative_l1=float(error.sum()/ref.sum()), relative_linf=float(error.max()/ref.max())))
+    return dict(**params, method='folded', meshes=rows)
+
+
+def scattering_check(scatter, folded):
+    """每阶选一个关于 ξ 偶对称的球谐函数，使全角与折叠算子都可检验。"""
+    d, w = quadrature(folded)
+    K = kernel(d, w, scatter, folded)
+    rows = []
+    for ell, f in enumerate((np.ones(len(w)), d[:, 0], (3*d[:, 1]**2-1)/2)):
+        exact = scatter[ell]*f
+        actual = K @ f
+        error = np.max(abs(actual-exact))
+        scale = np.max(abs(exact))
+        rows.append(dict(ell=ell, reference=scatter[ell], computed=float((f @ actual)/(f @ f)),
+                         absolute_linf=float(error), relative_linf=float(error/scale) if scale else None))
+    return rows
+
+
 if __name__ == '__main__':
-    text = json.dumps(direct_check(),indent=2)
+    case = load()
+    result = direct_check()
+    result['absorption'] = absorption_check(case)
+    result['scattering'] = {name: scattering_check(case['scatter'], folded)
+                            for name, folded in [('full', False), ('folded', True)]}
+    text = json.dumps(result, indent=2, allow_nan=False)
     Path('results').mkdir(exist_ok=True)
     Path('results/validation.json').write_text(text)
     print(text)

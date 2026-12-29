@@ -42,6 +42,7 @@ def main():
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     c = load()
     solve(c,4)
+    solve(c,4,True)
     rows = {'full':[], 'folded':[]}
     fields = {}
     with tempfile.TemporaryDirectory() as tmp:
@@ -55,6 +56,8 @@ def main():
     result = dict(runs=rows,median_s=med,median_peak_MiB=peak,speedup=med['full']/med['folded'],
                   relative_error=float(abs(fields['full']-fields['folded']).max()/fields['full'].max()),
                   python=platform.python_version(), numpy=np.__version__,numba=numba.__version__,
+                  precision='float64', threads=1, tolerance=c['tolerance'],
+                  jit='numba njit(cache=True), fastmath=False, parallel=False',
                   hardware=subprocess.check_output(['lscpu'],text=True),
                   ram_GiB=os.sysconf('SC_PHYS_PAGES')*os.sysconf('SC_PAGE_SIZE')/2**30)
     Path('results').mkdir(exist_ok=True)
